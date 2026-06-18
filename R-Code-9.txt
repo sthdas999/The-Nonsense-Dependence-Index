@@ -1,0 +1,295 @@
+############################################################
+# Study 3: Atmospheric CO2 and Temperature
+############################################################
+
+rm(list = ls())
+
+library(ggplot2)
+
+############################################################
+# Load CO2 Data
+############################################################
+
+data(co2)
+
+co2_monthly <- as.numeric(co2)
+
+co2_annual <- tapply(
+  co2_monthly,
+  cycle(co2),
+  mean
+)
+
+############################################################
+# Example Temperature Series
+# Replace with actual temperature anomaly data
+############################################################
+
+Temp <- c(
+  -0.12,-0.08,-0.11,-0.05,-0.03,
+   0.02, 0.01, 0.05, 0.08, 0.11,
+   0.14, 0.18
+)
+
+############################################################
+# Match Lengths
+############################################################
+
+n <- min(length(co2_annual), length(Temp))
+
+CO2 <- as.numeric(co2_annual[1:n])
+
+Temp <- Temp[1:n]
+
+############################################################
+# Descriptive Statistics
+############################################################
+
+desc <- data.frame(
+  Variable = c(
+    "CO2 Concentration",
+    "Temperature Anomaly"
+  ),
+  Mean = c(
+    mean(CO2),
+    mean(Temp)
+  ),
+  SD = c(
+    sd(CO2),
+    sd(Temp)
+  ),
+  Minimum = c(
+    min(CO2),
+    min(Temp)
+  ),
+  Maximum = c(
+    max(CO2),
+    max(Temp)
+  )
+)
+
+desc[,2:5] <- round(desc[,2:5],4)
+
+cat("\n====================================\n")
+cat("DESCRIPTIVE STATISTICS\n")
+cat("====================================\n")
+print(desc)
+
+############################################################
+# Dependence Measures
+############################################################
+
+pearson <- cor(CO2,Temp)
+
+spearman <- cor(
+  CO2,
+  Temp,
+  method = "spearman"
+)
+
+kendall_tau <- cor(
+  CO2,
+  Temp,
+  method = "kendall"
+)
+
+############################################################
+# Standardization
+############################################################
+
+Xs <- scale(CO2)[,1]
+Ys <- scale(Temp)[,1]
+
+############################################################
+# Spacing Kernel
+############################################################
+
+a.fun <- function(z1,z2,z3,z4)
+{
+  abs(z1-z2) +
+    abs(z3-z4) -
+    abs(z1-z3) -
+    abs(z2-z4)
+}
+
+############################################################
+# Normalized Spacing Tau*
+############################################################
+
+tau.star.spacing <- function(x,y,B=50000)
+{
+  n <- length(x)
+
+  num  <- numeric(B)
+  denx <- numeric(B)
+  deny <- numeric(B)
+
+  for(b in seq_len(B))
+  {
+    idx <- sample.int(
+      n,
+      4,
+      replace = FALSE
+    )
+
+    ax <- a.fun(
+      x[idx[1]],
+      x[idx[2]],
+      x[idx[3]],
+      x[idx[4]]
+    )
+
+    ay <- a.fun(
+      y[idx[1]],
+      y[idx[2]],
+      y[idx[3]],
+      y[idx[4]]
+    )
+
+    num[b]  <- ax*ay
+    denx[b] <- ax^2
+    deny[b] <- ay^2
+  }
+
+  tau <- mean(num) /
+    sqrt(
+      mean(denx) *
+      mean(deny)
+    )
+
+  tau <- max(0,tau)
+  tau <- min(1,tau)
+
+  return(tau)
+}
+
+############################################################
+# Estimate Tau*
+############################################################
+
+set.seed(12345)
+
+tau_star <- tau.star.spacing(
+  Xs,
+  Ys,
+  B = 50000
+)
+
+############################################################
+# NDI
+############################################################
+
+NDI <- abs(kendall_tau) -
+       sqrt(tau_star)
+
+############################################################
+# Results
+############################################################
+
+results <- data.frame(
+  Measure = c(
+    "Pearson Correlation",
+    "Spearman Rho",
+    "Kendall Tau",
+    "Spacing Tau*",
+    "sqrt(Tau*)",
+    "NDI"
+  ),
+  Estimate = c(
+    pearson,
+    spearman,
+    kendall_tau,
+    tau_star,
+    sqrt(tau_star),
+    NDI
+  )
+)
+
+results$Estimate <- round(
+  results$Estimate,
+  6
+)
+
+cat("\n====================================\n")
+cat("DEPENDENCE MEASURES\n")
+cat("====================================\n")
+
+print(results)
+
+############################################################
+# Scatter Plot
+############################################################
+
+png(
+  "co2_temperature_scatter.png",
+  width = 1800,
+  height = 1800,
+  res = 300
+)
+
+plot(
+  CO2,
+  Temp,
+  pch = 16,
+  col = rgb(0,0,0,0.35),
+  xlab = expression(CO[2]~"(ppm)"),
+  ylab = "Temperature Anomaly",
+  main = expression(CO[2]~"vs Temperature")
+)
+
+lines(
+  lowess(CO2,Temp),
+  col = "red",
+  lwd = 3
+)
+
+box()
+
+dev.off()
+
+############################################################
+# ggplot Figure
+############################################################
+
+df <- data.frame(
+  CO2 = CO2,
+  Temperature = Temp
+)
+
+p <- ggplot(
+  df,
+  aes(
+    x = CO2,
+    y = Temperature
+  )
+) +
+  geom_point(alpha = 0.6) +
+  geom_smooth(
+    method = "loess",
+    se = FALSE,
+    linewidth = 1
+  ) +
+  theme_bw(base_size = 14) +
+  labs(
+    x = expression(CO[2]~"(ppm)"),
+    y = "Temperature Anomaly",
+    title = expression(CO[2]~"vs Temperature")
+  )
+
+ggsave(
+  "co2_temperature_scatter_ggplot.png",
+  p,
+  width = 6,
+  height = 6,
+  dpi = 300
+)
+
+############################################################
+# Final Results
+############################################################
+
+cat("\n====================================\n")
+cat("FINAL RESULTS\n")
+cat("====================================\n")
+
+print(results)

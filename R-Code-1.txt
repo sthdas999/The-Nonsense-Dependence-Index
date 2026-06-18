@@ -1,0 +1,352 @@
+############################################################
+# Monte Carlo Study of NDI under Independence
+#
+# Model I1 : Independent Normal Variables
+# Model I2 : Independent Uniform Variables
+# Model I3 : Independent Exponential Variables
+############################################################
+
+rm(list = ls())
+
+set.seed(12345)
+
+############################################################
+# Bergsma-Dassios tau*
+############################################################
+
+taustar <- function(x, y)
+{
+  n <- length(x)
+
+  a.fun <- function(z1, z2, z3, z4)
+  {
+    term1 <- as.integer(max(z1, z3) < min(z2, z4))
+    term2 <- as.integer(max(z2, z4) < min(z1, z3))
+    term3 <- as.integer(max(z1, z4) < min(z2, z3))
+    term4 <- as.integer(max(z2, z3) < min(z1, z4))
+
+    term1 + term2 - term3 - term4
+  }
+
+  S <- 0
+
+  for(i in 1:(n-3))
+  {
+    for(j in (i+1):(n-2))
+    {
+      for(k in (j+1):(n-1))
+      {
+        for(l in (k+1):n)
+        {
+          ax <- a.fun(
+            x[i], x[j],
+            x[k], x[l]
+          )
+
+          ay <- a.fun(
+            y[i], y[j],
+            y[k], y[l]
+          )
+
+          S <- S + ax*ay
+        }
+      }
+    }
+  }
+
+  tau.star <- (24 * S) /
+    (n*(n-1)*(n-2)*(n-3))
+
+  return(tau.star)
+}
+
+############################################################
+# Generate Data
+############################################################
+
+generate_data <- function(n, model)
+{
+  if(model == "I1")
+  {
+    x <- rnorm(n)
+    y <- rnorm(n)
+  }
+
+  if(model == "I2")
+  {
+    x <- runif(n)
+    y <- runif(n)
+  }
+
+  if(model == "I3")
+  {
+    x <- rexp(n)
+    y <- rexp(n)
+  }
+
+  list(x = x, y = y)
+}
+
+############################################################
+# One Monte Carlo Replication
+############################################################
+
+one_replication <- function(n, model)
+{
+  dat <- generate_data(n, model)
+
+  x <- dat$x
+  y <- dat$y
+
+  tau <- cor(
+    x, y,
+    method = "kendall"
+  )
+
+  tau.star <- taustar(x, y)
+
+  tau.star <- max(tau.star, 0)
+
+  ndi <- abs(tau) -
+    sqrt(tau.star)
+
+  c(
+    tau      = tau,
+    tau_star = tau.star,
+    ndi      = ndi
+  )
+}
+
+############################################################
+# Monte Carlo Function
+############################################################
+
+MC.study <- function(
+  n,
+  model,
+  R = 1000
+)
+{
+  out <- matrix(
+    NA,
+    nrow = R,
+    ncol = 3
+  )
+
+  colnames(out) <- c(
+    "tau",
+    "tau_star",
+    "ndi"
+  )
+
+  for(r in 1:R)
+  {
+    out[r, ] <-
+      one_replication(
+        n,
+        model
+      )
+  }
+
+  c(
+    Mean_tau =
+      mean(out[, "tau"]),
+
+    Mean_taustar =
+      mean(out[, "tau_star"]),
+
+    Mean_NDI =
+      mean(out[, "ndi"]),
+
+    SD_NDI =
+      sd(out[, "ndi"])
+  )
+}
+
+############################################################
+# Simulation Settings
+############################################################
+
+sample_sizes <- c(
+  50,
+  100,
+  250,
+  500,
+  1000
+)
+
+models <- c(
+  "I1",
+  "I2",
+  "I3"
+)
+
+R <- 1000
+
+############################################################
+# Run Simulation
+############################################################
+
+results <- data.frame()
+
+for(model in models)
+{
+  cat("\n")
+  cat("================================\n")
+  cat("Model =", model, "\n")
+  cat("================================\n")
+
+  for(n in sample_sizes)
+  {
+    cat(
+      "Sample Size =",
+      n,
+      "\n"
+    )
+
+    res <- MC.study(
+      n = n,
+      model = model,
+      R = R
+    )
+
+    results <- rbind(
+      results,
+      c(
+        model,
+        n,
+        res
+      )
+    )
+  }
+}
+
+############################################################
+# Format Results
+############################################################
+
+results <- as.data.frame(results)
+
+names(results) <- c(
+  "Model",
+  "n",
+  "Mean_tau",
+  "Mean_taustar",
+  "Mean_NDI",
+  "SD_NDI"
+)
+
+results$n <-
+  as.numeric(results$n)
+
+results$Mean_tau <-
+  as.numeric(results$Mean_tau)
+
+results$Mean_taustar <-
+  as.numeric(results$Mean_taustar)
+
+results$Mean_NDI <-
+  as.numeric(results$Mean_NDI)
+
+results$SD_NDI <-
+  as.numeric(results$SD_NDI)
+
+print(results)
+
+############################################################
+# Create Separate LaTeX Tables
+############################################################
+
+create_latex_table <- function(model_name)
+{
+  subres <-
+    subset(
+      results,
+      Model == model_name
+    )
+
+  caption_text <- switch(
+    model_name,
+    "I1" =
+      "Monte Carlo results for Model I1 (independent normal variables).",
+    "I2" =
+      "Monte Carlo results for Model I2 (independent uniform variables).",
+    "I3" =
+      "Monte Carlo results for Model I3 (independent exponential variables)."
+  )
+
+  label_text <-
+    paste0(
+      "tab:",
+      model_name
+    )
+
+  cat("\n\n")
+
+  cat("\\begin{table}[H]\n")
+  cat("\\centering\n")
+  cat(
+    paste0(
+      "\\caption{",
+      caption_text,
+      "}\n"
+    )
+  )
+
+  cat(
+    paste0(
+      "\\label{",
+      label_text,
+      "}\n"
+    )
+  )
+
+  cat(
+    "\\begin{tabular}{ccccc}\n"
+  )
+
+  cat("\\hline\n")
+
+  cat(
+    "$n$ & Mean($\\\\widehat{\\\\tau}$) & Mean($\\\\widehat{\\\\tau}^{*}$) & Mean(NDI) & SD(NDI)\\\\\n"
+  )
+
+  cat("\\hline\n")
+
+  for(i in 1:nrow(subres))
+  {
+    cat(
+      subres$n[i], " & ",
+      sprintf(
+        "%.5f",
+        subres$Mean_tau[i]
+      ), " & ",
+      sprintf(
+        "%.5f",
+        subres$Mean_taustar[i]
+      ), " & ",
+      sprintf(
+        "%.5f",
+        subres$Mean_NDI[i]
+      ), " & ",
+      sprintf(
+        "%.5f",
+        subres$SD_NDI[i]
+      ),
+      "\\\\\n",
+      sep = ""
+    )
+  }
+
+  cat("\\hline\n")
+  cat("\\end{tabular}\n")
+  cat("\\end{table}\n")
+}
+
+############################################################
+# Print Tables
+############################################################
+
+create_latex_table("I1")
+create_latex_table("I2")
+create_latex_table("I3")

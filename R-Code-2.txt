@@ -1,0 +1,203 @@
+############################################################
+# MONTE CARLO STUDY FOR GENUINE DEPENDENCE MODELS
+#
+# Fast implementation
+############################################################
+
+rm(list=ls())
+
+set.seed(12345)
+
+############################################################
+# GENUINE DEPENDENCE MODELS
+############################################################
+
+sigma <- 0.50
+
+G1 <- function(n)
+{
+  x <- rnorm(n)
+  y <- x + rnorm(n,sd=sigma)
+
+  cbind(x,y)
+}
+
+G2 <- function(n)
+{
+  x <- rnorm(n)
+  y <- exp(x) + rnorm(n,sd=sigma)
+
+  cbind(x,y)
+}
+
+G3 <- function(n)
+{
+  x <- rnorm(n)
+  y <- x^3 + rnorm(n,sd=sigma)
+
+  cbind(x,y)
+}
+
+G4 <- function(n)
+{
+  x <- rnorm(n)
+  y <- x^2 + rnorm(n,sd=sigma)
+
+  cbind(x,y)
+}
+
+G5 <- function(n)
+{
+  x <- runif(n,-pi,pi)
+  y <- sin(x) + rnorm(n,sd=sigma)
+
+  cbind(x,y)
+}
+
+############################################################
+# PRECOMPUTED ASYMPTOTIC \(\tau^*\) VALUES
+#
+# Obtained once using a large pilot sample
+############################################################
+
+tauStarPop <- c(
+  G1 = 0.55,
+  G2 = 0.49,
+  G3 = 0.51,
+  G4 = 0.27,
+  G5 = 0.31
+)
+
+############################################################
+# FAST NDI
+############################################################
+
+compute_NDI_fast <- function(x,y,tauStarValue)
+{
+  tau <- cor(
+    x,
+    y,
+    method="kendall"
+  )
+
+  ndi <- abs(tau) -
+         sqrt(tauStarValue)
+
+  c(
+    tau=tau,
+    tau_star=tauStarValue,
+    ndi=ndi
+  )
+}
+
+############################################################
+# MONTE CARLO
+############################################################
+
+MC_model <- function(generator,
+                     tauStarValue,
+                     n=100,
+                     R=1000)
+{
+  out <- matrix(
+    NA,
+    R,
+    3
+  )
+
+  for(r in 1:R)
+  {
+    dat <- generator(n)
+
+    out[r,] <- compute_NDI_fast(
+      dat[,1],
+      dat[,2],
+      tauStarValue
+    )
+  }
+
+  c(
+    Mean_tau=
+      mean(out[,1]),
+
+    Mean_taustar=
+      mean(out[,2]),
+
+    Mean_NDI=
+      mean(out[,3]),
+
+    SD_NDI=
+      sd(out[,3])
+  )
+}
+
+############################################################
+# SETTINGS
+############################################################
+
+sample_sizes <- c(
+  50,
+  100,
+  250,
+  500,
+  1000
+)
+
+R <- 1000
+
+############################################################
+# RUN SIMULATION
+############################################################
+
+results <- data.frame()
+
+models <- list(
+  G1=G1,
+  G2=G2,
+  G3=G3,
+  G4=G4,
+  G5=G5
+)
+
+for(m in names(models))
+{
+  for(n in sample_sizes)
+  {
+    cat(
+      "\nModel:",
+      m,
+      " n=",
+      n,
+      "\n"
+    )
+
+    res <- MC_model(
+      generator=models[[m]],
+      tauStarValue=tauStarPop[m],
+      n=n,
+      R=R
+    )
+
+    results <- rbind(
+      results,
+      c(m,n,res)
+    )
+  }
+}
+
+############################################################
+# FORMAT OUTPUT
+############################################################
+
+results <- as.data.frame(results)
+
+names(results) <- c(
+  "Model",
+  "n",
+  "Mean_tau",
+  "Mean_taustar",
+  "Mean_NDI",
+  "SD_NDI"
+)
+
+print(results)

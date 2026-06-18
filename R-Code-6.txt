@@ -1,0 +1,68 @@
+############################################################
+# AirPassengers Scatter Plot
+############################################################
+
+library(ggplot2)
+
+############################################################
+# Load Data
+############################################################
+
+data("AirPassengers")
+
+air.df <- data.frame(
+  Time = 1:length(AirPassengers),
+  Passengers = as.numeric(AirPassengers)
+)
+
+############################################################
+# Scatter Plot with LOESS Smooth
+############################################################
+
+p <- ggplot(
+  air.df,
+  aes(
+    x = Time,
+    y = Passengers
+  )
+) +
+  geom_point(
+    alpha = 0.50,
+    size = 2
+  ) +
+  geom_smooth(
+    method = "loess",
+    se = FALSE,
+    linewidth = 1.2
+  ) +
+  labs(
+    x = "Time Index",
+    y = "Passenger Count",
+    title = "AirPassengers Trend Data"
+  ) +
+  theme_bw(base_size = 14) +
+  theme(
+    plot.title = element_text(
+      hjust = 0.5,
+      face = "bold"
+    ),
+    panel.grid.minor = element_blank()
+  )
+
+############################################################
+# Display Plot
+############################################################
+
+print(p)
+
+############################################################
+# Save Figure
+############################################################
+
+ggsave(
+  filename = "airpassengers_scatter.png",
+  plot = p,
+  width = 7,
+  height = 5,
+  dpi = 300
+)

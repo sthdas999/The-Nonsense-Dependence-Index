@@ -1,0 +1,286 @@
+############################################################
+# Study 2: AirPassengers Trend Data
+# Corrected Version with Normalized Spacing Tau*
+############################################################
+
+rm(list = ls())
+
+library(ggplot2)
+
+############################################################
+# Load Data
+############################################################
+
+data("AirPassengers")
+
+Y <- as.numeric(AirPassengers)
+X <- 1:length(Y)
+
+n <- length(Y)
+
+############################################################
+# Descriptive Statistics
+############################################################
+
+desc <- data.frame(
+  Variable = c(
+    "Time Index",
+    "Passenger Count"
+  ),
+  Mean = c(
+    mean(X),
+    mean(Y)
+  ),
+  SD = c(
+    sd(X),
+    sd(Y)
+  ),
+  Minimum = c(
+    min(X),
+    min(Y)
+  ),
+  Maximum = c(
+    max(X),
+    max(Y)
+  )
+)
+
+desc[,2:5] <- round(desc[,2:5],4)
+
+cat("\n")
+cat("====================================\n")
+cat("DESCRIPTIVE STATISTICS\n")
+cat("====================================\n")
+print(desc)
+
+############################################################
+# Classical Dependence Measures
+############################################################
+
+pearson <- cor(X,Y)
+
+spearman <- cor(
+  X,
+  Y,
+  method = "spearman"
+)
+
+kendall_tau <- cor(
+  X,
+  Y,
+  method = "kendall"
+)
+
+############################################################
+# Standardize Variables
+############################################################
+
+Xs <- scale(X)[,1]
+Ys <- scale(Y)[,1]
+
+############################################################
+# Spacing-Based Kernel
+############################################################
+
+a.fun <- function(z1,z2,z3,z4)
+{
+  abs(z1-z2) +
+    abs(z3-z4) -
+    abs(z1-z3) -
+    abs(z2-z4)
+}
+
+############################################################
+# Normalized Spacing Tau*
+############################################################
+
+tau.star.spacing <- function(x,y,B=100000)
+{
+  n <- length(x)
+
+  num  <- numeric(B)
+  denx <- numeric(B)
+  deny <- numeric(B)
+
+  for(b in seq_len(B))
+  {
+    idx <- sample.int(
+      n,
+      4,
+      replace = FALSE
+    )
+
+    ax <- a.fun(
+      x[idx[1]],
+      x[idx[2]],
+      x[idx[3]],
+      x[idx[4]]
+    )
+
+    ay <- a.fun(
+      y[idx[1]],
+      y[idx[2]],
+      y[idx[3]],
+      y[idx[4]]
+    )
+
+    num[b]  <- ax * ay
+    denx[b] <- ax^2
+    deny[b] <- ay^2
+  }
+
+  tau <- mean(num) /
+    sqrt(
+      mean(denx) *
+      mean(deny)
+    )
+
+  tau <- max(0,tau)
+  tau <- min(1,tau)
+
+  return(tau)
+}
+
+############################################################
+# Estimate Spacing Tau*
+############################################################
+
+set.seed(12345)
+
+tau_star <- tau.star.spacing(
+  Xs,
+  Ys,
+  B = 100000
+)
+
+############################################################
+# Nonsense Dependence Index
+############################################################
+
+NDI <- abs(kendall_tau) -
+       sqrt(tau_star)
+
+############################################################
+# Results Table
+############################################################
+
+results <- data.frame(
+  Measure = c(
+    "Pearson Correlation",
+    "Spearman Rho",
+    "Kendall Tau",
+    "Normalized Spacing Tau*",
+    "sqrt(Tau*)",
+    "NDI"
+  ),
+  Estimate = c(
+    pearson,
+    spearman,
+    kendall_tau,
+    tau_star,
+    sqrt(tau_star),
+    NDI
+  )
+)
+
+results$Estimate <- round(
+  results$Estimate,
+  6
+)
+
+cat("\n")
+cat("====================================\n")
+cat("DEPENDENCE MEASURES\n")
+cat("====================================\n")
+print(results)
+
+############################################################
+# Scatter Plot (Square Figure)
+############################################################
+
+png(
+  "airpassengers_scatter.png",
+  width = 1800,
+  height = 1800,
+  res = 300
+)
+
+plot(
+  X,
+  Y,
+  pch = 16,
+  col = rgb(0,0,0,0.35),
+  xlab = "Time Index",
+  ylab = "Passenger Count",
+  main = "AirPassengers Trend Data"
+)
+
+lines(
+  lowess(X,Y),
+  col = "red",
+  lwd = 3
+)
+
+box()
+
+dev.off()
+
+############################################################
+# Publication Quality Plot
+############################################################
+
+air.df <- data.frame(
+  Time = X,
+  Passengers = Y
+)
+
+p <- ggplot(
+  air.df,
+  aes(
+    x = Time,
+    y = Passengers
+  )
+) +
+  geom_point(
+    alpha = 0.5
+  ) +
+  geom_smooth(
+    method = "loess",
+    se = FALSE,
+    linewidth = 1
+  ) +
+  theme_bw(base_size = 14) +
+  labs(
+    x = "Time Index",
+    y = "Passenger Count",
+    title = "AirPassengers Trend Data"
+  )
+
+ggsave(
+  "airpassengers_scatter_ggplot.png",
+  plot = p,
+  width = 6,
+  height = 6,
+  dpi = 300
+)
+
+############################################################
+# Final Results
+############################################################
+
+cat("\n")
+cat("====================================\n")
+cat("FINAL RESULTS\n")
+cat("====================================\n")
+
+print(results)
+
+############################################################
+# Save Results
+############################################################
+
+write.csv(
+  results,
+  "airpassengers_dependence_results.csv",
+  row.names = FALSE
+)

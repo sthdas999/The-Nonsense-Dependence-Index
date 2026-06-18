@@ -1,0 +1,38 @@
+############################################################
+# Classical Spurious Correlation Data
+############################################################
+
+X <- c(
+  12,14,15,17,19,
+  22,25,27,30,32,
+  35,39,41,44,48,
+  51,55,58,61,65
+)
+
+Y <- c(
+  8,10,12,13,15,
+  18,20,23,25,28,
+  31,34,36,39,42,
+  46,49,53,57,60
+)
+
+# Pearson
+pearson_cor <- cor(X, Y, method = "pearson")
+
+# Spearman
+spearman_cor <- cor(X, Y, method = "spearman")
+
+# Kendall
+kendall_tau <- cor(X, Y, method = "kendall")
+
+# Bergsma-Dassios tau*
+tau_star <- taustar(X, Y)
+
+# NDI
+NDI <- abs(kendall_tau) - sqrt(tau_star)
+
+cat("Pearson =", pearson_cor, "\n")
+cat("Spearman =", spearman_cor, "\n")
+cat("Kendall =", kendall_tau, "\n")
+cat("Tau* =", tau_star, "\n")
+cat("NDI =", NDI, "\n")

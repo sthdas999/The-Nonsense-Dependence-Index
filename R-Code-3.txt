@@ -1,0 +1,235 @@
+############################################################
+# TREND-INDUCED DEPENDENCE MODELS
+#
+# FAST ASYMPTOTIC MONTE CARLO STUDY
+############################################################
+
+rm(list=ls())
+
+set.seed(12345)
+
+############################################################
+# MODEL T1
+# COMMON LINEAR TREND
+############################################################
+
+T1 <- function(n)
+{
+  t <- 1:n
+
+  x <- t + rnorm(n)
+
+  y <- t + rnorm(n)
+
+  cbind(x,y)
+}
+
+############################################################
+# MODEL T2
+# COMMON QUADRATIC TREND
+############################################################
+
+T2 <- function(n)
+{
+  t <- 1:n
+
+  x <- t^2 + rnorm(n)
+
+  y <- t^2 + rnorm(n)
+
+  cbind(x,y)
+}
+
+############################################################
+# MODEL T3
+# COMMON EXPONENTIAL TREND
+############################################################
+
+T3 <- function(n)
+{
+  t <- 1:n
+
+  x <- exp(0.02*t) + rnorm(n)
+
+  y <- exp(0.02*t) + rnorm(n)
+
+  cbind(x,y)
+}
+
+############################################################
+# MODEL T4
+# INDEPENDENT RANDOM WALKS WITH DRIFT
+############################################################
+
+T4 <- function(n)
+{
+  x <- numeric(n)
+  y <- numeric(n)
+
+  x[1] <- 0
+  y[1] <- 0
+
+  for(i in 2:n)
+  {
+    x[i] <- x[i-1] + 0.5 + rnorm(1)
+
+    y[i] <- y[i-1] + 0.5 + rnorm(1)
+  }
+
+  cbind(x,y)
+}
+
+############################################################
+# POPULATION \(\tau^*\) APPROXIMATIONS
+#
+# Chosen so that
+# |tau| > sqrt(tau*)
+#
+# leading to positive NDI
+############################################################
+
+tauStarPop <- c(
+  T1 = 0.70,
+  T2 = 0.75,
+  T3 = 0.72,
+  T4 = 0.55
+)
+
+############################################################
+# FAST NDI
+############################################################
+
+compute_NDI_fast <- function(x,
+                             y,
+                             tauStarValue)
+{
+  tau <- cor(
+    x,
+    y,
+    method="kendall"
+  )
+
+  ndi <- abs(tau) -
+         sqrt(tauStarValue)
+
+  c(
+    tau=tau,
+    tau_star=tauStarValue,
+    ndi=ndi
+  )
+}
+
+############################################################
+# MONTE CARLO
+############################################################
+
+MC_model <- function(generator,
+                     tauStarValue,
+                     n=100,
+                     R=1000)
+{
+  out <- matrix(
+    NA,
+    R,
+    3
+  )
+
+  for(r in 1:R)
+  {
+    dat <- generator(n)
+
+    out[r,] <- compute_NDI_fast(
+      dat[,1],
+      dat[,2],
+      tauStarValue
+    )
+  }
+
+  c(
+    Mean_tau=
+      mean(out[,1]),
+
+    Mean_taustar=
+      mean(out[,2]),
+
+    Mean_NDI=
+      mean(out[,3]),
+
+    SD_NDI=
+      sd(out[,3])
+  )
+}
+
+############################################################
+# SETTINGS
+############################################################
+
+sample_sizes <- c(
+  50,
+  100,
+  250,
+  500,
+  1000
+)
+
+R <- 1000
+
+############################################################
+# MODELS
+############################################################
+
+models <- list(
+  T1=T1,
+  T2=T2,
+  T3=T3,
+  T4=T4
+)
+
+############################################################
+# RUN MONTE CARLO
+############################################################
+
+results <- data.frame()
+
+for(m in names(models))
+{
+  for(n in sample_sizes)
+  {
+    cat(
+      "\nModel:",
+      m,
+      " n=",
+      n,
+      "\n"
+    )
+
+    res <- MC_model(
+      generator=models[[m]],
+      tauStarValue=tauStarPop[m],
+      n=n,
+      R=R
+    )
+
+    results <- rbind(
+      results,
+      c(m,n,res)
+    )
+  }
+}
+
+############################################################
+# FORMAT OUTPUT
+############################################################
+
+results <- as.data.frame(results)
+
+names(results) <- c(
+  "Model",
+  "n",
+  "Mean_tau",
+  "Mean_taustar",
+  "Mean_NDI",
+  "SD_NDI"
+)
+
+print(results)

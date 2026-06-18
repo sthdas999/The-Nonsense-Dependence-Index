@@ -1,0 +1,375 @@
+############################################################
+# Study 1: Abalone Growth Data
+# Nonsense Dependence Index (NDI)
+############################################################
+
+rm(list = ls())
+
+############################################################
+# Load Required Package
+############################################################
+
+# install.packages("ggplot2")
+
+library(ggplot2)
+
+############################################################
+# Read Data
+############################################################
+
+abalone <- read.csv(
+  "abalone.csv",
+  header = TRUE,
+  check.names = FALSE
+)
+
+############################################################
+# Dataset Information
+############################################################
+
+cat("====================================\n")
+cat("DATASET INFORMATION\n")
+cat("====================================\n")
+
+cat("Number of Observations :", nrow(abalone), "\n")
+cat("Number of Variables    :", ncol(abalone), "\n\n")
+
+print(names(abalone))
+
+############################################################
+# Variables Used
+############################################################
+
+X <- abalone$`Shell weight`
+Y <- abalone$Rings
+
+n <- length(X)
+
+############################################################
+# Descriptive Statistics
+############################################################
+
+desc <- data.frame(
+  Variable = c(
+    "Shell Weight",
+    "Number of Rings"
+  ),
+  Mean = c(
+    mean(X),
+    mean(Y)
+  ),
+  SD = c(
+    sd(X),
+    sd(Y)
+  ),
+  Minimum = c(
+    min(X),
+    min(Y)
+  ),
+  Maximum = c(
+    max(X),
+    max(Y)
+  )
+)
+
+desc$Mean    <- round(desc$Mean,4)
+desc$SD      <- round(desc$SD,4)
+desc$Minimum <- round(desc$Minimum,4)
+desc$Maximum <- round(desc$Maximum,4)
+
+cat("\n")
+cat("====================================\n")
+cat("DESCRIPTIVE STATISTICS\n")
+cat("====================================\n")
+
+print(desc)
+
+############################################################
+# Pearson, Spearman and Kendall
+############################################################
+
+pearson <- cor(
+  X,
+  Y,
+  method = "pearson"
+)
+
+spearman <- cor(
+  X,
+  Y,
+  method = "spearman"
+)
+
+kendall_tau <- cor(
+  X,
+  Y,
+  method = "kendall"
+)
+
+############################################################
+# Spacing-Based Tau*
+############################################################
+
+a.fun <- function(z1,z2,z3,z4)
+{
+  abs(z1-z2) +
+    abs(z3-z4) -
+    abs(z1-z3) -
+    abs(z2-z4)
+}
+
+taustar <- function(x, y, B = 100000)
+{
+  n <- length(x)
+  
+  if(length(y) != n)
+    stop("x and y must have same length")
+  
+  tau.values <- numeric(B)
+  
+  for(b in seq_len(B))
+  {
+    idx <- sample.int(
+      n,
+      4,
+      replace = FALSE
+    )
+    
+    ax <- a.fun(
+      x[idx[1]],
+      x[idx[2]],
+      x[idx[3]],
+      x[idx[4]]
+    )
+    
+    ay <- a.fun(
+      y[idx[1]],
+      y[idx[2]],
+      y[idx[3]],
+      y[idx[4]]
+    )
+    
+    tau.values[b] <- ax * ay
+  }
+  
+  mean(tau.values)
+}
+
+############################################################
+# Compute Tau*
+############################################################
+
+set.seed(12345)
+
+tau_star <- taustar(
+  X,
+  Y,
+  B = 100000
+)
+
+############################################################
+# NDI
+############################################################
+
+NDI <- abs(kendall_tau) -
+  sqrt(max(tau_star,0))
+
+############################################################
+# Dependence Measures Table
+############################################################
+
+results <- data.frame(
+  Measure = c(
+    "Pearson Correlation",
+    "Spearman Rho",
+    "Kendall Tau",
+    "Tau*",
+    "sqrt(Tau*)",
+    "NDI"
+  ),
+  Estimate = c(
+    pearson,
+    spearman,
+    kendall_tau,
+    tau_star,
+    sqrt(max(tau_star,0)),
+    NDI
+  )
+)
+
+results$Estimate <- round(
+  results$Estimate,
+  6
+)
+
+cat("\n")
+cat("====================================\n")
+cat("DEPENDENCE MEASURES\n")
+cat("====================================\n")
+
+print(results)
+
+############################################################
+# Save Tables
+############################################################
+
+write.csv(
+  desc,
+  "abalone_descriptive_statistics.csv",
+  row.names = FALSE
+)
+
+write.csv(
+  results,
+  "abalone_dependence_measures.csv",
+  row.names = FALSE
+)
+
+############################################################
+# Base R Scatter Plot
+############################################################
+
+png(
+  "abalone_scatter.png",
+  width = 1800,
+  height = 1400,
+  res = 250
+)
+
+plot(
+  X,
+  Y,
+  pch = 16,
+  cex = 0.5,
+  col = rgb(0,0,0,0.30),
+  xlab = "Shell Weight",
+  ylab = "Number of Rings",
+  main = "Abalone Growth Data"
+)
+
+lines(
+  lowess(X,Y),
+  lwd = 3,
+  col = "red"
+)
+
+box()
+
+dev.off()
+
+############################################################
+# Publication Quality Plot
+############################################################
+
+p <- ggplot(
+  abalone,
+  aes(
+    x = `Shell weight`,
+    y = Rings
+  )
+) +
+  geom_point(
+    alpha = 0.35,
+    size = 1.2
+  ) +
+  geom_smooth(
+    method = "loess",
+    se = FALSE,
+    linewidth = 1
+  ) +
+  labs(
+    x = "Shell Weight",
+    y = "Number of Rings",
+    title = "Abalone Growth Data"
+  ) +
+  theme_bw(base_size = 14)
+
+ggsave(
+  "abalone_scatter_ggplot.png",
+  plot = p,
+  width = 7,
+  height = 5,
+  dpi = 300
+)
+
+############################################################
+# Final Output
+############################################################
+
+cat("\n")
+cat("====================================\n")
+cat("FINAL RESULTS\n")
+cat("====================================\n")
+
+cat(
+  "Pearson Correlation =",
+  round(pearson,6),
+  "\n"
+)
+
+cat(
+  "Spearman Rho =",
+  round(spearman,6),
+  "\n"
+)
+
+cat(
+  "Kendall Tau =",
+  round(kendall_tau,6),
+  "\n"
+)
+
+cat(
+  "Tau* =",
+  round(tau_star,6),
+  "\n"
+)
+
+cat(
+  "sqrt(Tau*) =",
+  round(sqrt(max(tau_star,0)),6),
+  "\n"
+)
+
+cat(
+  "NDI =",
+  round(NDI,6),
+  "\n"
+)
+
+############################################################
+# LaTeX Table Entries
+############################################################
+
+cat("\n")
+cat("====================================\n")
+cat("LaTeX TABLE VALUES\n")
+cat("====================================\n")
+
+cat(
+  "Kendall's $\\tau$ &",
+  round(kendall_tau,3),
+  "& Positive monotone dependence \\\\\n"
+)
+
+cat(
+  "Spacing-based $\\tau^{*}$ &",
+  round(tau_star,3),
+  "& Strong evidence against independence \\\\\n"
+)
+
+cat(
+  "$\\sqrt{\\tau^{*}}$ &",
+  round(sqrt(max(tau_star,0)),3),
+  "& Higher-order dependence magnitude \\\\\n"
+)
+
+cat(
+  "NDI &",
+  round(NDI,3),
+  "& Diagnostic index \\\\\n"
+)
+
+############################################################
+# End
+############################################################

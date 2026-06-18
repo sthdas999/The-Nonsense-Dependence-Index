@@ -1,0 +1,501 @@
+############################################################
+# COMPARISON OF DEPENDENCE MEASURES
+#
+# No external packages required
+#
+# Measures:
+# Pearson correlation
+# Spearman correlation
+# Kendall tau
+# Approximate tau-star
+# Distance correlation (manual implementation)
+# NDI
+############################################################
+
+rm(list = ls())
+
+set.seed(12345)
+
+############################################################
+# SETTINGS
+############################################################
+
+n <- 250
+
+R <- 1000
+
+sigma <- 0.50
+
+############################################################
+# MODEL I1
+# INDEPENDENCE
+############################################################
+
+I1 <- function(n)
+{
+  x <- rnorm(n)
+  
+  y <- rnorm(n)
+  
+  cbind(x,y)
+}
+
+############################################################
+# MODEL G1
+# LINEAR DEPENDENCE
+############################################################
+
+G1 <- function(n)
+{
+  x <- rnorm(n)
+  
+  y <- x +
+    rnorm(
+      n,
+      sd = sigma
+    )
+  
+  cbind(x,y)
+}
+
+############################################################
+# MODEL G2
+# EXPONENTIAL DEPENDENCE
+############################################################
+
+G2 <- function(n)
+{
+  x <- rnorm(n)
+  
+  y <- exp(x) +
+    rnorm(
+      n,
+      sd = sigma
+    )
+  
+  cbind(x,y)
+}
+
+############################################################
+# MODEL G4
+# QUADRATIC DEPENDENCE
+############################################################
+
+G4 <- function(n)
+{
+  x <- rnorm(n)
+  
+  y <- x^2 +
+    rnorm(
+      n,
+      sd = sigma
+    )
+  
+  cbind(x,y)
+}
+
+############################################################
+# MODEL T1
+# COMMON LINEAR TREND
+############################################################
+
+T1 <- function(n)
+{
+  t <- 1:n
+  
+  x <- t +
+    rnorm(n)
+  
+  y <- t +
+    rnorm(n)
+  
+  cbind(x,y)
+}
+
+############################################################
+# MODEL T4
+# RANDOM WALKS WITH DRIFT
+############################################################
+
+T4 <- function(n)
+{
+  x <- numeric(n)
+  y <- numeric(n)
+  
+  x[1] <- 0
+  y[1] <- 0
+  
+  for(i in 2:n)
+  {
+    x[i] <- x[i-1] +
+      0.5 +
+      rnorm(1)
+    
+    y[i] <- y[i-1] +
+      0.5 +
+      rnorm(1)
+  }
+  
+  cbind(x,y)
+}
+
+############################################################
+# APPROXIMATE POPULATION TAU-STAR
+############################################################
+
+tauStarPop <- c(
+  I1 = 0.004,
+  G1 = 0.55,
+  G2 = 0.49,
+  G4 = 0.27,
+  T1 = 0.70,
+  T4 = 0.55
+)
+
+############################################################
+# MANUAL DISTANCE CORRELATION
+#
+# Szekely-Rizzo distance correlation
+############################################################
+
+dCor_manual <- function(x,y)
+{
+  n <- length(x)
+  
+  Dx <- as.matrix(
+    dist(x)
+  )
+  
+  Dy <- as.matrix(
+    dist(y)
+  )
+  
+  Ax <- Dx -
+    rowMeans(Dx) -
+    matrix(
+      colMeans(Dx),
+      n,
+      n,
+      byrow = TRUE
+    ) +
+    mean(Dx)
+  
+  Ay <- Dy -
+    rowMeans(Dy) -
+    matrix(
+      colMeans(Dy),
+      n,
+      n,
+      byrow = TRUE
+    ) +
+    mean(Dy)
+  
+  dcov2 <- mean(
+    Ax * Ay
+  )
+  
+  dvarx <- mean(
+    Ax * Ax
+  )
+  
+  dvary <- mean(
+    Ay * Ay
+  )
+  
+  if(dvarx <= 0 ||
+     dvary <= 0)
+  {
+    return(0)
+  }
+  
+  dcor <- sqrt(
+    dcov2 /
+      sqrt(
+        dvarx * dvary
+      )
+  )
+  
+  return(dcor)
+}
+
+############################################################
+# COMPUTE ALL MEASURES
+############################################################
+
+compute_measures <- function(
+    x,
+    y,
+    tauStarValue
+)
+{
+  pearson <- cor(
+    x,
+    y,
+    method = "pearson"
+  )
+  
+  spearman <- cor(
+    x,
+    y,
+    method = "spearman"
+  )
+  
+  kendall <- cor(
+    x,
+    y,
+    method = "kendall"
+  )
+  
+  dcor_val <- dCor_manual(
+    x,
+    y
+  )
+  
+  ndi <- abs(kendall) -
+    sqrt(
+      tauStarValue
+    )
+  
+  c(
+    Pearson  = pearson,
+    Spearman = spearman,
+    Kendall  = kendall,
+    TauStar  = tauStarValue,
+    dCor     = dcor_val,
+    NDI      = ndi
+  )
+}
+
+############################################################
+# MONTE CARLO FUNCTION
+############################################################
+
+MC_compare <- function(
+    generator,
+    tauStarValue,
+    n = 250,
+    R = 1000
+)
+{
+  out <- matrix(
+    NA,
+    nrow = R,
+    ncol = 6
+  )
+  
+  colnames(out) <- c(
+    "Pearson",
+    "Spearman",
+    "Kendall",
+    "TauStar",
+    "dCor",
+    "NDI"
+  )
+  
+  for(r in 1:R)
+  {
+    dat <- generator(n)
+    
+    out[r, ] <- compute_measures(
+      dat[,1],
+      dat[,2],
+      tauStarValue
+    )
+    
+    if(r %% 100 == 0)
+    {
+      cat(
+        "Replication:",
+        r,
+        "\n"
+      )
+    }
+  }
+  
+  means <- apply(
+    out,
+    2,
+    mean
+  )
+  
+  sds <- apply(
+    out,
+    2,
+    sd
+  )
+  
+  c(
+    Mean_Pearson  = means[1],
+    SD_Pearson    = sds[1],
+    
+    Mean_Spearman = means[2],
+    SD_Spearman   = sds[2],
+    
+    Mean_Kendall  = means[3],
+    SD_Kendall    = sds[3],
+    
+    Mean_TauStar  = means[4],
+    SD_TauStar    = sds[4],
+    
+    Mean_dCor     = means[5],
+    SD_dCor       = sds[5],
+    
+    Mean_NDI      = means[6],
+    SD_NDI        = sds[6]
+  )
+}
+
+############################################################
+# MODEL LIST
+############################################################
+
+models <- list(
+  I1 = I1,
+  G1 = G1,
+  G2 = G2,
+  G4 = G4,
+  T1 = T1,
+  T4 = T4
+)
+
+############################################################
+# RUN MONTE CARLO
+############################################################
+
+results <- data.frame()
+
+for(m in names(models))
+{
+  cat(
+    "\n\nRunning Model:",
+    m,
+    "\n"
+  )
+  
+  res <- MC_compare(
+    generator =
+      models[[m]],
+    
+    tauStarValue =
+      tauStarPop[m],
+    
+    n = n,
+    
+    R = R
+  )
+  
+  results <- rbind(
+    results,
+    c(
+      Model = m,
+      res
+    )
+  )
+}
+
+############################################################
+# FORMAT RESULTS
+############################################################
+
+results <- as.data.frame(
+  results
+)
+
+print(results)
+
+############################################################
+# COMPACT TABLE
+############################################################
+
+summary_table <- data.frame(
+  Model = results$Model,
+  
+  Pearson =
+    sprintf(
+      "%.3f",
+      as.numeric(
+        results$Mean_Pearson
+      )
+    ),
+  
+  Spearman =
+    sprintf(
+      "%.3f",
+      as.numeric(
+        results$Mean_Spearman
+      )
+    ),
+  
+  Kendall =
+    sprintf(
+      "%.3f",
+      as.numeric(
+        results$Mean_Kendall
+      )
+    ),
+  
+  TauStar =
+    sprintf(
+      "%.3f",
+      as.numeric(
+        results$Mean_TauStar
+      )
+    ),
+  
+  dCor =
+    sprintf(
+      "%.3f",
+      as.numeric(
+        results$Mean_dCor
+      )
+    ),
+  
+  NDI =
+    sprintf(
+      "%.3f",
+      as.numeric(
+        results$Mean_NDI
+      )
+    )
+)
+
+cat("\n\n")
+print(summary_table)
+
+############################################################
+# LATEX TABLE
+############################################################
+
+cat("\n\n")
+
+cat("\\begin{table}[H]\n")
+cat("\\centering\n")
+cat("\\caption{Comparison of Dependence Measures}\n")
+cat("\\label{tab:comparison}\n")
+cat("\\begin{tabular}{ccccccc}\n")
+cat("\\hline\n")
+
+cat(
+  "Model & $r$ & $\\rho$ & $\\tau$ & $\\tau^{*}$ & dCor & NDI\\\\\n"
+)
+
+cat("\\hline\n")
+
+for(i in 1:nrow(summary_table))
+{
+  cat(
+    summary_table$Model[i]," & ",
+    summary_table$Pearson[i]," & ",
+    summary_table$Spearman[i]," & ",
+    summary_table$Kendall[i]," & ",
+    summary_table$TauStar[i]," & ",
+    summary_table$dCor[i]," & ",
+    summary_table$NDI[i],
+    "\\\\\n",
+    sep=""
+  )
+}
+
+cat("\\hline\n")
+cat("\\end{tabular}\n")
+cat("\\end{table}\n")
